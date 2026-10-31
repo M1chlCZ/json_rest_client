@@ -1,22 +1,22 @@
 # json_rest_client
 
-A small JSON HTTP client for Dart with typed exceptions, pluggable auth token
-storage, user-agent injection, and refresh-on-`401` retry. The package wraps
+A small JSON HTTP client for Dart. It gives you typed exceptions, pluggable
+auth token storage, user-agent injection and refresh-on-`401` retry. It wraps
 [`package:http`](https://pub.dev/packages/http) and removes repeated
-response-decoding and error-mapping code from an app's networking layer.
+response-decoding and error-mapping code from your networking layer.
 
 ## Features
 
 - `get` and `post` helpers that JSON-decode response bodies
 - `sendRaw` for status and bytes access without decoding
-- Typed exceptions for network, timeout, HTTP status, and deserialization
+- Typed exceptions for network, timeout, HTTP status and deserialization
   failures
 - Auth tokens from a host-provided `TokenStore`
 - Single-flight token refresh on `401` or `403`, then one retry
-- `RetryPolicy` with exponential backoff, jitter, and `Retry-After` support
-- Sync `onRequest`, `onResponse`, and `onError` hooks for every exchange
+- `RetryPolicy` with exponential backoff, jitter and `Retry-After` support
+- Sync `onRequest`, `onResponse` and `onError` hooks for every exchange
 - Case-insensitive header merging with per-call overrides
-- Configurable base URL, timeout, auth scheme, token key, and headers
+- Configurable base URL, timeout, auth scheme, token key and headers
 - `CancelToken` for cancelling in-flight requests
 - `sendStream` for streaming response bodies chunk by chunk
 - `endpoint` for a typed, reusable handle per path
@@ -53,7 +53,7 @@ Future<void> main() async {
 ```
 
 In a Flutter app, back the `TokenStore` with `flutter_secure_storage`. Create
-one `JsonRestClient` per base URL for the lifetime of the app.
+one `JsonRestClient` per base URL and keep it for the lifetime of the app.
 
 ## Configuration
 
@@ -89,10 +89,10 @@ final Map<String, dynamic> created = await client.post<Map<String, dynamic>>(
 ```
 
 Pass a `decoder` to build `T` from the decoded JSON. Pass query parameters
-with `query`. Do not put a query string in `path`. A per-call `timeout`
+with `query`. Don't put a query string in `path`. A per-call `timeout`
 overrides the default.
 
-`sendRaw` returns a `RestResponse` for every status and does not throw for
+`sendRaw` returns a `RestResponse` for every status and doesn't throw for
 non-success statuses:
 
 ```dart
@@ -119,13 +119,13 @@ await for (final chunk in response.body) {
 }
 ```
 
-Every status is returned as-is, like `sendRaw`. Retries are not attempted
-after the response headers arrive.
+Every status comes back as-is, like `sendRaw`. Retries aren't attempted after
+the response headers arrive.
 
 ### Typed endpoints
 
-`endpoint` keeps the path, the decoder, the auth flag, and extra headers in
-one handle:
+`endpoint` keeps the path, the decoder, the auth flag and extra headers in one
+handle:
 
 ```dart
 final items = client.endpoint<Map<String, dynamic>>(
@@ -167,17 +167,16 @@ final client = JsonRestClient(
 `maxAttempts` counts every attempt, including the first one. The client
 retries `NetworkException` failures and responses with a status in
 `retryableStatuses` (`429`, `500`, `502`, `503`, `504` by default). Retries
-apply to `GET`, `HEAD`, `PUT`, and `DELETE`. Set
-`retryNonIdempotent: true` to retry `POST` and other methods. Timeouts are
-never retried.
+apply to `GET`, `HEAD`, `PUT` and `DELETE`. Set `retryNonIdempotent: true` to
+retry `POST` and other methods. Timeouts are never retried.
 
-The delay grows exponentially with jitter. The delay for the first retry
-lies between `baseDelay` and `2 * baseDelay`. A `Retry-After` response header
-with a whole number of seconds overrides the computed delay. Call
-`RetryPolicy.delayFor(attempt, retryAfterHeader)` to compute the delay for
-one attempt.
+The delay grows exponentially with jitter. The first retry waits between
+`baseDelay` and `2 * baseDelay`. A `Retry-After` response header with a whole
+number of seconds overrides the computed delay. Call
+`RetryPolicy.delayFor(attempt, retryAfterHeader)` to compute the delay for one
+attempt.
 
-Without `retryPolicy`, the client performs one attempt per exchange.
+Without `retryPolicy`, the client makes one attempt per exchange.
 
 ## Interceptors
 
@@ -196,7 +195,7 @@ final client = JsonRestClient(
 );
 ```
 
-Each exchange produces one `onRequest` call and then exactly one
+Every exchange starts with one `onRequest` call and ends with exactly one
 `onResponse` or `onError` call. `onResponse` reports every HTTP status,
 including error statuses that the client maps to exceptions afterwards.
 `onError` reports network and timeout failures. Exceptions from a hook
@@ -223,8 +222,8 @@ A timeout throws `RequestTimeoutException` and never triggers a retry.
 ## Auth and refresh
 
 With `auth: true`, the client reads `tokenStore.read(authTokenKey)` and sends
-`authorization: <authScheme> <token>`. When no token exists, it omits the
-header.
+`authorization: <authScheme> <token>`. When there's no token, it leaves the
+header out.
 
 When a response is `401` or `403`:
 
@@ -232,11 +231,11 @@ When a response is `401` or `403`:
 2. Concurrent unauthorized responses on one client share one refresh. The
    callback runs once per burst.
 3. The returned token is used for one retry of the original request.
-4. A `null`, empty, or still-unauthorized result throws an
+4. A `null`, empty or still-unauthorized result throws an
    `UnauthorizedException`.
 
-The client does not write the new token back. Persist it in your `TokenStore`
-so later requests use it.
+The client doesn't write the new token back. Store it in your `TokenStore` so
+later requests use it.
 
 ## Headers
 
@@ -274,12 +273,12 @@ caller-supplied callbacks propagate unchanged.
 
 `close()` releases the `http.Client` that the constructor created. When you
 inject a client through the `client` parameter, `close()` does nothing and the
-client remains yours. Do not use the instance after `close()`.
+client stays yours. Don't use the instance after `close()`.
 
 ## Platform support
 
 The package imports `dart:io` to detect `SocketException`. It supports mobile,
-desktop, and server apps. Web is not supported.
+desktop and server apps. Web is not supported.
 
 ## Example
 
