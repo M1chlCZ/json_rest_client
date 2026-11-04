@@ -110,3 +110,14 @@ final class ResponseLimitException extends RestClientException {
     super.headers,
   });
 }
+
+/// Thrown when a request is cancelled through a cancel token.
+final class RequestCancelledException extends RestClientException {
+  /// Creates a [RequestCancelledException] with the given [message],
+  /// [statusCode], and [headers].
+  const RequestCancelledException(
+    super.message, {
+    super.statusCode,
+    super.headers,
+  });
+}

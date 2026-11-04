@@ -6,6 +6,9 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
 import 'errors.dart';
+import 'cancel_token.dart';
+import 'rest_endpoint.dart';
+import 'rest_stream_response.dart';
 import 'retry_policy.dart';
 import 'token_store.dart';
 
@@ -189,6 +192,9 @@ class JsonRestClient {
   ///
   /// [debug] is accepted for call-site compatibility and has no effect; this
   /// client never logs.
+  ///
+  /// [cancelToken] cancels the request and makes the call throw a
+  /// [RequestCancelledException].
   Future<T?> get<T>(
     String path, {
     Map<String, String>? headers,
@@ -197,6 +203,7 @@ class JsonRestClient {
     Duration? timeout,
     T Function(dynamic json)? decoder,
     bool debug = false,
+    CancelToken? cancelToken,
   }) {
     return _request<T>(
       method: 'GET',
@@ -206,6 +213,7 @@ class JsonRestClient {
       auth: auth,
       timeout: timeout,
       decoder: decoder,
+      cancelToken: cancelToken,
     );
   }
 
@@ -223,6 +231,7 @@ class JsonRestClient {
     Duration? timeout,
     T Function(dynamic json)? decoder,
     bool debug = false,
+    CancelToken? cancelToken,
   }) {
     return _request<T>(
       method: 'POST',
@@ -233,6 +242,26 @@ class JsonRestClient {
       auth: auth,
       timeout: timeout,
       decoder: decoder,
+      cancelToken: cancelToken,
+    );
+  }
+
+  /// Returns a typed handle for [path].
+  ///
+  /// The handle keeps [decoder], [auth], and [headers] and calls [get] and
+  /// [post] with them.
+  RestEndpoint<T> endpoint<T>(
+    String path, {
+    T Function(dynamic json)? decoder,
+    bool auth = false,
+    Map<String, String>? headers,
+  }) {
+    return RestEndpoint<T>(
+      this,
+      path,
+      decoder: decoder,
+      auth: auth,
+      headers: headers,
     );
   }
 
@@ -264,6 +293,7 @@ class JsonRestClient {
     Map<String, String>? headers,
     Duration? timeout,
     int? maxResponseBytes,
+    CancelToken? cancelToken,
   }) async {
     if ((path == null) == (url == null)) {
       throw ArgumentError('Exactly one of path and url must be provided.');
@@ -287,11 +317,74 @@ class JsonRestClient {
           body: body,
           timeout: requestTimeout,
           maxResponseBytes: maxResponseBytes,
+          cancelToken: cancelToken,
         ),
         statusOf: (response) => response.statusCode,
       ),
       statusOf: (response) => response.statusCode,
       retryAfterOf: (response) => response.headers['retry-after'],
+    );
+  }
+
+  /// Sends [method] to exactly one of [path] or [url] and returns a streaming
+  /// response.
+  ///
+  /// The status and headers arrive with the returned [RestStreamResponse]; the
+  /// body is read from its [RestStreamResponse.body] stream. Every status is
+  /// returned as-is and the refresh-on-`401` path is not used, like
+  /// [sendRaw]. Retries are not attempted after the response headers arrive.
+  ///
+  /// [cancelToken] cancels the request and makes the call throw a
+  /// `RequestCancelledException`. Network failures throw a
+  /// [NetworkException]; exceeding [timeout] throws a
+  /// [RequestTimeoutException].
+  Future<RestStreamResponse> sendStream(
+    String method, {
+    String? path,
+    Uri? url,
+    Object? body,
+    Map<String, String>? headers,
+    Duration? timeout,
+    CancelToken? cancelToken,
+  }) async {
+    if ((path == null) == (url == null)) {
+      throw ArgumentError('Exactly one of path and url must be provided.');
+    }
+    final uri = url ?? _buildUri(path!, null);
+    final requestTimeout = timeout ?? this.timeout;
+    final requestHeaders = await _buildHeaders(
+      auth: false,
+      isPost: body != null,
+      extra: headers,
+    );
+    final request = _newRequest(method, uri, cancelToken);
+    request.headers.addAll(requestHeaders);
+    if (body != null) {
+      request.bodyBytes = utf8.encode(jsonEncode(body));
+    }
+    final http.StreamedResponse response;
+    try {
+      response = await _observe<http.StreamedResponse>(
+        method: method,
+        uri: uri,
+        send: () => _client.send(request).timeout(requestTimeout),
+        statusOf: (value) => value.statusCode,
+      );
+    } on TimeoutException {
+      throw RequestTimeoutException(
+        '$method $uri timed out after ${requestTimeout.inMilliseconds} ms',
+      );
+    } on http.RequestAbortedException catch (error) {
+      throw RequestCancelledException(error.message);
+    } on SocketException catch (error) {
+      throw NetworkException(error.message);
+    } on http.ClientException catch (error) {
+      throw NetworkException(error.message);
+    }
+    return RestStreamResponse(
+      statusCode: response.statusCode,
+      headers: response.headers,
+      body: response.stream,
     );
   }
 
@@ -304,6 +397,7 @@ class JsonRestClient {
     bool auth = false,
     Duration? timeout,
     T Function(dynamic json)? decoder,
+    CancelToken? cancelToken,
   }) async {
     final uri = _buildUri(path, query);
     final requestTimeout = timeout ?? this.timeout;
@@ -315,6 +409,7 @@ class JsonRestClient {
       headers: await _buildHeaders(auth: auth, isPost: isPost, extra: headers),
       body: body,
       timeout: requestTimeout,
+      cancelToken: cancelToken,
     );
 
     if (response.statusCode == 401 || response.statusCode == 403) {
@@ -347,6 +442,7 @@ class JsonRestClient {
         ),
         body: body,
         timeout: requestTimeout,
+        cancelToken: cancelToken,
       );
       if (response.statusCode == 401 || response.statusCode == 403) {
         throw UnauthorizedException(
@@ -410,6 +506,7 @@ class JsonRestClient {
     required Map<String, String> headers,
     required Duration timeout,
     Object? body,
+    CancelToken? cancelToken,
   }) {
     return _runWithRetry<http.Response>(
       method: method,
@@ -422,6 +519,7 @@ class JsonRestClient {
           headers: headers,
           timeout: timeout,
           body: body,
+          cancelToken: cancelToken,
         ),
         statusOf: (response) => response.statusCode,
       ),
@@ -495,6 +593,7 @@ class JsonRestClient {
     required Map<String, String> headers,
     required Duration timeout,
     Object? body,
+    CancelToken? cancelToken,
   }) async {
     try {
       return await _execute(
@@ -502,11 +601,14 @@ class JsonRestClient {
         uri: uri,
         headers: headers,
         body: body,
+        cancelToken: cancelToken,
       ).timeout(timeout);
     } on TimeoutException {
       throw RequestTimeoutException(
         '$method $uri timed out after ${timeout.inMilliseconds} ms',
       );
+    } on http.RequestAbortedException catch (error) {
+      throw RequestCancelledException(error.message);
     } on SocketException catch (error) {
       throw NetworkException(error.message);
     } on http.ClientException catch (error) {
@@ -519,14 +621,29 @@ class JsonRestClient {
     required Uri uri,
     required Map<String, String> headers,
     Object? body,
+    CancelToken? cancelToken,
   }) async {
-    final request = http.Request(method, uri);
+    final request = _newRequest(method, uri, cancelToken);
     request.headers.addAll(headers);
     if (body != null) {
       request.bodyBytes = utf8.encode(jsonEncode(body));
     }
     final streamedResponse = await _client.send(request);
     return http.Response.fromStream(streamedResponse);
+  }
+
+  http.Request _newRequest(String method, Uri uri, CancelToken? cancelToken) {
+    if (cancelToken == null) {
+      return http.Request(method, uri);
+    }
+    if (cancelToken.isCancelled) {
+      throw const RequestCancelledException('The request was cancelled.');
+    }
+    return http.AbortableRequest(
+      method,
+      uri,
+      abortTrigger: cancelToken.whenCancelled,
+    );
   }
 
   Future<RestResponse> _sendRaw({
@@ -536,6 +653,7 @@ class JsonRestClient {
     required Duration timeout,
     Object? body,
     int? maxResponseBytes,
+    CancelToken? cancelToken,
   }) async {
     try {
       return await _readRaw(
@@ -544,11 +662,14 @@ class JsonRestClient {
         headers: headers,
         body: body,
         maxResponseBytes: maxResponseBytes,
+        cancelToken: cancelToken,
       ).timeout(timeout);
     } on TimeoutException {
       throw RequestTimeoutException(
         '$method $uri timed out after ${timeout.inMilliseconds} ms',
       );
+    } on http.RequestAbortedException catch (error) {
+      throw RequestCancelledException(error.message);
     } on SocketException catch (error) {
       throw NetworkException(error.message);
     } on http.ClientException catch (error) {
@@ -562,8 +683,9 @@ class JsonRestClient {
     required Map<String, String> headers,
     Object? body,
     int? maxResponseBytes,
+    CancelToken? cancelToken,
   }) async {
-    final request = http.Request(method, uri);
+    final request = _newRequest(method, uri, cancelToken);
     request.headers.addAll(headers);
     if (body != null) {
       request.bodyBytes = utf8.encode(jsonEncode(body));
