@@ -17,6 +17,9 @@ response-decoding and error-mapping code from an app's networking layer.
 - Sync `onRequest`, `onResponse`, and `onError` hooks for every exchange
 - Case-insensitive header merging with per-call overrides
 - Configurable base URL, timeout, auth scheme, token key, and headers
+- `CancelToken` for cancelling in-flight requests
+- `sendStream` for streaming response bodies chunk by chunk
+- `endpoint` for a typed, reusable handle per path
 
 ## Install
 
@@ -102,6 +105,49 @@ print(response.statusCode);
 print(response.headers);
 print(response.body);
 ```
+
+### Streaming responses
+
+`sendStream` returns the status and headers with the response and leaves the
+body as a stream:
+
+```dart
+final response = await client.sendStream('GET', path: 'events');
+print(response.statusCode);
+await for (final chunk in response.body) {
+  print(utf8.decode(chunk));
+}
+```
+
+Every status is returned as-is, like `sendRaw`. Retries are not attempted
+after the response headers arrive.
+
+### Typed endpoints
+
+`endpoint` keeps the path, the decoder, the auth flag, and extra headers in
+one handle:
+
+```dart
+final items = client.endpoint<Map<String, dynamic>>(
+  'items',
+  decoder: (json) => json as Map<String, dynamic>,
+  auth: true,
+);
+final page = await items.get(query: {'page': '2'});
+await items.post({'name': 'bolt'});
+```
+
+### Cancellation
+
+Pass one `CancelToken` to several calls and cancel them together:
+
+```dart
+final token = CancelToken();
+final request = client.sendStream('GET', path: 'events', cancelToken: token);
+token.cancel(); // the call throws RequestCancelledException
+```
+
+A token that is already cancelled makes the call throw before it sends.
 
 ## Retries
 
@@ -218,6 +264,7 @@ Every failure that the client detects throws a subtype of the sealed
 | `ServerErrorException` | The server returned `500` or any other non-2xx status. |
 | `DeserializationException` | The body was not valid JSON, or the cast to `T` failed. |
 | `ResponseLimitException` | `sendRaw` exceeded `maxResponseBytes`. |
+| `RequestCancelledException` | A cancel token cancelled the request. |
 
 For HTTP status errors, `message` holds the raw response body. The fallback
 `'HTTP <status>'` is used only when the body is empty. Errors from

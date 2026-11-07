@@ -1,3 +1,13 @@
+## [0.3.0] - 2026-11-07
+
+- Add `CancelToken` and the `cancelToken` argument on `get`, `post`,
+  `sendRaw`, `sendStream`, and `RestEndpoint`. A cancelled request throws
+  `RequestCancelledException`.
+- Add `sendStream`, which returns a `RestStreamResponse` with the status,
+  headers, and a body stream. Statuses are returned as-is.
+- Add `RestEndpoint` and `JsonRestClient.endpoint` for typed, reusable
+  per-path handles.
+
 ## [0.2.0] - 2026-10-16
 
 - Added `RetryPolicy` with exponential backoff, jitter, exact `Retry-After`
