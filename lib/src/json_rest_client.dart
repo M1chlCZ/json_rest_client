@@ -323,6 +323,7 @@ class JsonRestClient {
       ),
       statusOf: (response) => response.statusCode,
       retryAfterOf: (response) => response.headers['retry-after'],
+      cancelToken: cancelToken,
     );
   }
 
@@ -357,18 +358,36 @@ class JsonRestClient {
       isPost: body != null,
       extra: headers,
     );
-    final request = _newRequest(method, uri, cancelToken);
-    request.headers.addAll(requestHeaders);
-    if (body != null) {
-      request.bodyBytes = utf8.encode(jsonEncode(body));
-    }
     final http.StreamedResponse response;
     try {
-      response = await _observe<http.StreamedResponse>(
+      response = await _runWithRetry<http.StreamedResponse>(
         method: method,
-        uri: uri,
-        send: () => _client.send(request).timeout(requestTimeout),
+        cancelToken: cancelToken,
+        send: () async {
+          final request = _newRequest(method, uri, cancelToken);
+          request.headers.addAll(requestHeaders);
+          if (body != null) {
+            request.bodyBytes = utf8.encode(jsonEncode(body));
+          }
+          try {
+            return await _observe<http.StreamedResponse>(
+              method: method,
+              uri: uri,
+              send: () => _client.send(request).timeout(requestTimeout),
+              statusOf: (value) => value.statusCode,
+            );
+          } on TimeoutException {
+            rethrow;
+          } on http.RequestAbortedException {
+            rethrow;
+          } on SocketException catch (error) {
+            throw NetworkException(error.message);
+          } on http.ClientException catch (error) {
+            throw NetworkException(error.message);
+          }
+        },
         statusOf: (value) => value.statusCode,
+        retryAfterOf: (value) => value.headers['retry-after'],
       );
     } on TimeoutException {
       throw RequestTimeoutException(
@@ -384,8 +403,35 @@ class JsonRestClient {
     return RestStreamResponse(
       statusCode: response.statusCode,
       headers: response.headers,
-      body: response.stream,
+      body: _translateBodyErrors(response.stream),
     );
+  }
+
+  Stream<List<int>> _translateBodyErrors(http.ByteStream stream) {
+    return stream.transform<List<int>>(
+      StreamTransformer.fromHandlers(
+        handleData: (List<int> data, EventSink<List<int>> sink) {
+          sink.add(data);
+        },
+        handleError:
+            (Object error, StackTrace stackTrace, EventSink<List<int>> sink) {
+              sink.addError(_mapStreamError(error), stackTrace);
+            },
+      ),
+    );
+  }
+
+  Object _mapStreamError(Object error) {
+    if (error is http.RequestAbortedException) {
+      return RequestCancelledException(error.message);
+    }
+    if (error is http.ClientException) {
+      return NetworkException(error.message);
+    }
+    if (error is SocketException) {
+      return NetworkException(error.message);
+    }
+    return error;
   }
 
   Future<T?> _request<T>({
@@ -525,6 +571,7 @@ class JsonRestClient {
       ),
       statusOf: (response) => response.statusCode,
       retryAfterOf: (response) => response.headers['retry-after'],
+      cancelToken: cancelToken,
     );
   }
 
@@ -533,17 +580,20 @@ class JsonRestClient {
     required Future<T> Function() send,
     required int Function(T value) statusOf,
     required String? Function(T value) retryAfterOf,
+    CancelToken? cancelToken,
   }) async {
     var attempt = 1;
     while (true) {
+      _throwIfCancelled(cancelToken);
       try {
         final value = await send();
         final policy = retryPolicy;
         if (policy != null &&
             _canRetry(policy, method, attempt) &&
             policy.retryableStatuses.contains(statusOf(value))) {
-          await Future<void>.delayed(
+          await _wait(
             policy.delayFor(attempt, retryAfterOf(value)),
+            cancelToken,
           );
           attempt++;
           continue;
@@ -554,10 +604,31 @@ class JsonRestClient {
         if (policy == null || !_canRetry(policy, method, attempt)) {
           rethrow;
         }
-        await Future<void>.delayed(policy.delayFor(attempt, null));
+        await _wait(policy.delayFor(attempt, null), cancelToken);
         attempt++;
       }
     }
+  }
+
+  void _throwIfCancelled(CancelToken? cancelToken) {
+    if (cancelToken != null && cancelToken.isCancelled) {
+      throw const RequestCancelledException('The request was cancelled.');
+    }
+  }
+
+  Future<void> _wait(Duration duration, CancelToken? cancelToken) async {
+    if (cancelToken == null) {
+      await Future<void>.delayed(duration);
+      return;
+    }
+    _throwIfCancelled(cancelToken);
+    await Future.any<void>([
+      Future<void>.delayed(duration),
+      cancelToken.whenCancelled.then<void>((_) {
+        throw const RequestCancelledException('The request was cancelled.');
+      }),
+    ]);
+    _throwIfCancelled(cancelToken);
   }
 
   Future<T> _observe<T>({
