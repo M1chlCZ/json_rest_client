@@ -110,6 +110,63 @@ void main() {
     await client.post('items', body: {'a': 1});
   });
 
+  test('put sends a JSON body and a content type', () async {
+    late http.Request captured;
+    final client = clientWith(
+      MockClient((request) async {
+        captured = request;
+        return http.Response('{"id":7}', 200);
+      }),
+    );
+
+    final result = await client.put<Map<String, dynamic>>(
+      '/items/7',
+      body: {'name': 'Updated'},
+      decoder: (json) => json as Map<String, dynamic>,
+    );
+
+    expect(captured.method, 'PUT');
+    expect(captured.headers['content-type'], startsWith('application/json'));
+    expect(result, {'id': 7});
+  });
+
+  test('patch sends a JSON body and does not retry by default', () async {
+    var calls = 0;
+    final client = JsonRestClient(
+      baseUrl: 'https://api.example.com',
+      client: MockClient((request) async {
+        calls++;
+        return http.Response('unavailable', 503);
+      }),
+      tokenStore: store,
+      retryPolicy: const RetryPolicy(
+        baseDelay: Duration.zero,
+        maxAttempts: 3,
+      ),
+    );
+
+    await expectLater(
+      client.patch('/items/7', body: {'name': 'Patched'}),
+      throwsA(isA<ServerErrorException>()),
+    );
+    expect(calls, 1);
+  });
+
+  test('delete sends DELETE and decodes the response', () async {
+    late http.Request captured;
+    final client = clientWith(
+      MockClient((request) async {
+        captured = request;
+        return http.Response('{"deleted":true}', 200);
+      }),
+    );
+
+    final result = await client.delete<Map<String, dynamic>>('/items/7');
+
+    expect(captured.method, 'DELETE');
+    expect(result, {'deleted': true});
+  });
+
   test('refreshes once on 401 and retries with the new token', () async {
     store.token = 'old';
     var refreshCalls = 0;

@@ -246,6 +246,90 @@ class JsonRestClient {
     );
   }
 
+  /// Sends a `PUT` request to [path] relative to [baseUrl].
+  ///
+  /// [body] is JSON-encoded and sent with an `application/json` content type
+  /// unless a caller-supplied header overrides it, matched case-insensitively.
+  /// All other parameters behave as described on [get].
+  Future<T?> put<T>(
+    String path, {
+    Object? body,
+    Map<String, String>? headers,
+    Map<String, String>? query,
+    bool auth = false,
+    Duration? timeout,
+    T Function(dynamic json)? decoder,
+    bool debug = false,
+    CancelToken? cancelToken,
+  }) {
+    return _request<T>(
+      method: 'PUT',
+      path: path,
+      body: body,
+      headers: headers,
+      query: query,
+      auth: auth,
+      timeout: timeout,
+      decoder: decoder,
+      cancelToken: cancelToken,
+    );
+  }
+
+  /// Sends a `PATCH` request to [path] relative to [baseUrl].
+  ///
+  /// [body] is JSON-encoded and sent with an `application/json` content type
+  /// unless a caller-supplied header overrides it, matched case-insensitively.
+  /// All other parameters behave as described on [get]. A retry policy does not
+  /// retry `PATCH`, because the method is not idempotent.
+  Future<T?> patch<T>(
+    String path, {
+    Object? body,
+    Map<String, String>? headers,
+    Map<String, String>? query,
+    bool auth = false,
+    Duration? timeout,
+    T Function(dynamic json)? decoder,
+    bool debug = false,
+    CancelToken? cancelToken,
+  }) {
+    return _request<T>(
+      method: 'PATCH',
+      path: path,
+      body: body,
+      headers: headers,
+      query: query,
+      auth: auth,
+      timeout: timeout,
+      decoder: decoder,
+      cancelToken: cancelToken,
+    );
+  }
+
+  /// Sends a `DELETE` request to [path] relative to [baseUrl].
+  ///
+  /// All parameters behave as described on [get].
+  Future<T?> delete<T>(
+    String path, {
+    Map<String, String>? headers,
+    Map<String, String>? query,
+    bool auth = false,
+    Duration? timeout,
+    T Function(dynamic json)? decoder,
+    bool debug = false,
+    CancelToken? cancelToken,
+  }) {
+    return _request<T>(
+      method: 'DELETE',
+      path: path,
+      headers: headers,
+      query: query,
+      auth: auth,
+      timeout: timeout,
+      decoder: decoder,
+      cancelToken: cancelToken,
+    );
+  }
+
   /// Returns a typed handle for [path].
   ///
   /// The handle keeps [decoder], [auth], and [headers] and calls [get] and
@@ -302,7 +386,7 @@ class JsonRestClient {
     final requestTimeout = timeout ?? this.timeout;
     final requestHeaders = await _buildHeaders(
       auth: false,
-      isPost: body != null,
+      hasBody: body != null,
       extra: headers,
     );
     return _runWithRetry<RestResponse>(
@@ -355,7 +439,7 @@ class JsonRestClient {
     final requestTimeout = timeout ?? this.timeout;
     final requestHeaders = await _buildHeaders(
       auth: false,
-      isPost: body != null,
+      hasBody: body != null,
       extra: headers,
     );
     final http.StreamedResponse response;
@@ -447,12 +531,12 @@ class JsonRestClient {
   }) async {
     final uri = _buildUri(path, query);
     final requestTimeout = timeout ?? this.timeout;
-    final isPost = method == 'POST';
+    final hasBody = body != null;
 
     var response = await _sendWithRetry(
       method: method,
       uri: uri,
-      headers: await _buildHeaders(auth: auth, isPost: isPost, extra: headers),
+      headers: await _buildHeaders(auth: auth, hasBody: hasBody, extra: headers),
       body: body,
       timeout: requestTimeout,
       cancelToken: cancelToken,
@@ -482,7 +566,7 @@ class JsonRestClient {
         uri: uri,
         headers: await _buildHeaders(
           auth: auth,
-          isPost: isPost,
+          hasBody: hasBody,
           extra: headers,
           tokenOverride: token,
         ),
@@ -517,7 +601,7 @@ class JsonRestClient {
 
   Future<Map<String, String>> _buildHeaders({
     required bool auth,
-    required bool isPost,
+    required bool hasBody,
     Map<String, String>? extra,
     String? tokenOverride,
   }) async {
@@ -535,7 +619,7 @@ class JsonRestClient {
         headers['authorization'] = '$authScheme $token';
       }
     }
-    if (isPost) {
+    if (hasBody) {
       headers.putIfAbsent('content-type', () => 'application/json');
     }
     if (extra != null) {

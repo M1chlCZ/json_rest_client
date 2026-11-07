@@ -7,6 +7,8 @@
   headers, and a body stream. Statuses are returned as-is.
 - Add `RestEndpoint` and `JsonRestClient.endpoint` for typed, reusable
   per-path handles.
+- Add `put`, `patch` and `delete` to `JsonRestClient` and `RestEndpoint`.
+- Send the JSON content type for any request with a body, not only `POST`.
 
 ## [0.2.0] - 2026-10-16
 

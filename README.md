@@ -7,7 +7,8 @@ response-decoding and error-mapping code from your networking layer.
 
 ## Features
 
-- `get` and `post` helpers that JSON-decode response bodies
+- `get`, `post`, `put`, `patch` and `delete` helpers that JSON-decode
+  response bodies
 - `sendRaw` for status and bytes access without decoding
 - Typed exceptions for network, timeout, HTTP status and deserialization
   failures
@@ -75,8 +76,8 @@ one `JsonRestClient` per base URL and keep it for the lifetime of the app.
 
 ## Requests
 
-`get` and `post` resolve `path` relative to `baseUrl` and return the decoded
-body as `T?`, or `null` for an empty successful body:
+The request helpers resolve `path` relative to `baseUrl` and return the
+decoded body as `T?`, or `null` for an empty successful body:
 
 ```dart
 final List<dynamic> items = await client.get<List<dynamic>>('items');
@@ -87,6 +88,25 @@ final Map<String, dynamic> created = await client.post<Map<String, dynamic>>(
   auth: true,
 );
 ```
+
+`put`, `patch` and `delete` complete the set. `put` and `patch` take a body
+like `post`; `delete` takes no body:
+
+```dart
+await client.put<Map<String, dynamic>>(
+  'items/7',
+  body: {'name': 'nut'},
+);
+await client.patch<Map<String, dynamic>>(
+  'items/7',
+  body: {'price': 12},
+);
+await client.delete<Map<String, dynamic>>('items/7');
+```
+
+`put` and `delete` are idempotent, so a `RetryPolicy` retries them. `patch`
+is not idempotent and is retried only with `retryNonIdempotent`. A body sent
+with any method gets the JSON content type unless you override the header.
 
 Pass a `decoder` to build `T` from the decoded JSON. Pass query parameters
 with `query`. Don't put a query string in `path`. A per-call `timeout`
@@ -135,6 +155,8 @@ final items = client.endpoint<Map<String, dynamic>>(
 );
 final page = await items.get(query: {'page': '2'});
 await items.post({'name': 'bolt'});
+await items.put({'name': 'nut'});
+await items.delete();
 ```
 
 ### Cancellation

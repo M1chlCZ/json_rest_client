@@ -71,4 +71,59 @@ class RestEndpoint<T> {
       cancelToken: cancelToken,
     );
   }
+
+  /// Sends a `PUT` request with a JSON [body] to [path].
+  Future<T?> put(
+    Object? body, {
+    Map<String, String>? query,
+    Duration? timeout,
+    CancelToken? cancelToken,
+  }) {
+    return client.put<T>(
+      path,
+      body: body,
+      query: query,
+      headers: headers,
+      auth: auth,
+      timeout: timeout,
+      decoder: decoder,
+      cancelToken: cancelToken,
+    );
+  }
+
+  /// Sends a `PATCH` request with a JSON [body] to [path].
+  Future<T?> patch(
+    Object? body, {
+    Map<String, String>? query,
+    Duration? timeout,
+    CancelToken? cancelToken,
+  }) {
+    return client.patch<T>(
+      path,
+      body: body,
+      query: query,
+      headers: headers,
+      auth: auth,
+      timeout: timeout,
+      decoder: decoder,
+      cancelToken: cancelToken,
+    );
+  }
+
+  /// Sends a `DELETE` request to [path].
+  Future<T?> delete({
+    Map<String, String>? query,
+    Duration? timeout,
+    CancelToken? cancelToken,
+  }) {
+    return client.delete<T>(
+      path,
+      query: query,
+      headers: headers,
+      auth: auth,
+      timeout: timeout,
+      decoder: decoder,
+      cancelToken: cancelToken,
+    );
+  }
 }

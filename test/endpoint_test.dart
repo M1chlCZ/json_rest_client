@@ -59,6 +59,22 @@ void main() {
     expect(created, {'id': 7});
   });
 
+  test('endpoint forwards put and delete', () async {
+    final methods = <String>[];
+    final client = clientWith(
+      MockClient((request) async {
+        methods.add(request.method);
+        return http.Response('{}', 200);
+      }),
+    );
+    final endpoint = client.endpoint<Map<String, dynamic>>('/items/7');
+
+    await endpoint.put({'name': 'Updated'});
+    await endpoint.delete();
+
+    expect(methods, ['PUT', 'DELETE']);
+  });
+
   test('endpoint headers reach the request', () async {
     late http.Request captured;
     final client = clientWith(
