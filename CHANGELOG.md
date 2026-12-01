@@ -1,3 +1,12 @@
+## [0.4.0] - 2026-12-08
+
+- Add `RetryPolicy.maxDelay`, an optional cap for every computed delay,
+  including a `Retry-After` value.
+- Add `auth` to `sendRaw` and `sendStream`, so raw and streaming calls can send
+  the stored token. These calls still do not refresh on `401`.
+- Add `RestEndpoint.sendRaw` and `RestEndpoint.sendStream`; the handle now
+  covers every request kind, not only the JSON verbs.
+
 ## [0.3.0] - 2026-11-07
 
 - Add `CancelToken` and the `cancelToken` argument on `get`, `post`,

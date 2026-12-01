@@ -360,7 +360,8 @@ class JsonRestClient {
   /// [body] is not `null`, then per-call [headers]. Names match
   /// case-insensitively and per-call values override earlier entries.
   /// [timeout] overrides [timeout] for this call. When [retryPolicy] is set,
-  /// each exchange follows that policy.
+  /// each exchange follows that policy. [auth] sends the token read from
+  /// [tokenStore]; the refresh-on-`401` path is not used for raw calls.
   ///
   /// A [RestResponse] is returned for every HTTP status; non-success statuses
   /// do not throw and the refresh-on-`401` path is not used. When
@@ -377,6 +378,7 @@ class JsonRestClient {
     Map<String, String>? headers,
     Duration? timeout,
     int? maxResponseBytes,
+    bool auth = false,
     CancelToken? cancelToken,
   }) async {
     if ((path == null) == (url == null)) {
@@ -385,7 +387,7 @@ class JsonRestClient {
     final uri = url ?? _buildUri(path!, null);
     final requestTimeout = timeout ?? this.timeout;
     final requestHeaders = await _buildHeaders(
-      auth: false,
+      auth: auth,
       hasBody: body != null,
       extra: headers,
     );
@@ -420,8 +422,9 @@ class JsonRestClient {
   /// [sendRaw]. Retries are not attempted after the response headers arrive.
   ///
   /// [cancelToken] cancels the request and makes the call throw a
-  /// `RequestCancelledException`. Network failures throw a
-  /// [NetworkException]; exceeding [timeout] throws a
+  /// `RequestCancelledException`. [auth] sends the token read from
+  /// [tokenStore]; the refresh-on-`401` path is not used for streaming calls.
+  /// Network failures throw a [NetworkException]; exceeding [timeout] throws a
   /// [RequestTimeoutException].
   Future<RestStreamResponse> sendStream(
     String method, {
@@ -430,6 +433,7 @@ class JsonRestClient {
     Object? body,
     Map<String, String>? headers,
     Duration? timeout,
+    bool auth = false,
     CancelToken? cancelToken,
   }) async {
     if ((path == null) == (url == null)) {
@@ -438,7 +442,7 @@ class JsonRestClient {
     final uri = url ?? _buildUri(path!, null);
     final requestTimeout = timeout ?? this.timeout;
     final requestHeaders = await _buildHeaders(
-      auth: false,
+      auth: auth,
       hasBody: body != null,
       extra: headers,
     );

@@ -1,5 +1,6 @@
 import 'cancel_token.dart';
 import 'json_rest_client.dart';
+import 'rest_stream_response.dart';
 
 /// A typed handle for one path on a [JsonRestClient].
 ///
@@ -123,6 +124,44 @@ class RestEndpoint<T> {
       auth: auth,
       timeout: timeout,
       decoder: decoder,
+      cancelToken: cancelToken,
+    );
+  }
+
+  /// Sends one raw request to [path] and returns the response as-is.
+  Future<RestResponse> sendRaw(
+    String method, {
+    Object? body,
+    Duration? timeout,
+    int? maxResponseBytes,
+    CancelToken? cancelToken,
+  }) {
+    return client.sendRaw(
+      method,
+      path: path,
+      body: body,
+      headers: headers,
+      auth: auth,
+      timeout: timeout,
+      maxResponseBytes: maxResponseBytes,
+      cancelToken: cancelToken,
+    );
+  }
+
+  /// Sends one streaming request to [path].
+  Future<RestStreamResponse> sendStream(
+    String method, {
+    Object? body,
+    Duration? timeout,
+    CancelToken? cancelToken,
+  }) {
+    return client.sendStream(
+      method,
+      path: path,
+      body: body,
+      headers: headers,
+      auth: auth,
+      timeout: timeout,
       cancelToken: cancelToken,
     );
   }

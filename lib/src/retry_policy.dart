@@ -12,10 +12,12 @@ class RetryPolicy {
   /// [baseDelay] sets the lower bound of the delay before the first retry.
   /// [retryableStatuses] lists the HTTP statuses that trigger a retry.
   /// [retryNonIdempotent] enables retries for `POST` and other non-idempotent
-  /// methods.
+  /// methods. [maxDelay] caps every computed delay, including a
+  /// `Retry-After` value; `null` leaves the delay uncapped.
   const RetryPolicy({
     this.maxAttempts = 3,
     this.baseDelay = const Duration(milliseconds: 200),
+    this.maxDelay,
     this.retryableStatuses = const {429, 500, 502, 503, 504},
     this.retryNonIdempotent = false,
   }) : assert(maxAttempts >= 1, 'maxAttempts is at least one');
@@ -25,6 +27,11 @@ class RetryPolicy {
 
   /// Lower bound of the delay before the first retry.
   final Duration baseDelay;
+
+  /// Upper bound for every delay, including a `Retry-After` value.
+  ///
+  /// `null` leaves the delay uncapped.
+  final Duration? maxDelay;
 
   /// HTTP statuses that trigger a retry when the method is retryable.
   final Set<int> retryableStatuses;
@@ -42,20 +49,39 @@ class RetryPolicy {
   /// backoff. The delay for attempt `n` lies between `baseDelay * 2^(n-1)`
   /// and twice that value.
   Duration delayFor(int attempt, String? retryAfterHeader) {
+    final cap = maxDelay?.inMicroseconds;
+    if (cap != null && cap <= 0) {
+      return Duration.zero;
+    }
     final retryAfterSeconds = _parseRetryAfterSeconds(retryAfterHeader);
     if (retryAfterSeconds != null) {
-      return Duration(seconds: retryAfterSeconds);
+      final delay = Duration(seconds: retryAfterSeconds);
+      if (cap != null && delay.inMicroseconds > cap) {
+        return maxDelay!;
+      }
+      return delay;
     }
     final step = attempt < 1 ? 0 : attempt - 1;
     var lowerBound = baseDelay.inMicroseconds;
     for (var index = 0; index < step; index++) {
+      if (cap != null && lowerBound >= cap) {
+        lowerBound = cap;
+        break;
+      }
       lowerBound *= 2;
+      if (cap != null && lowerBound > cap) {
+        lowerBound = cap;
+      }
     }
     if (lowerBound <= 0) {
       return Duration.zero;
     }
     final jitter = Random().nextInt(lowerBound + 1);
-    return Duration(microseconds: lowerBound + jitter);
+    final micros = lowerBound + jitter;
+    if (cap != null && micros > cap) {
+      return maxDelay!;
+    }
+    return Duration(microseconds: micros);
   }
 }
 

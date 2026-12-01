@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:json_rest_client/json_rest_client.dart';
@@ -90,6 +92,31 @@ void main() {
     );
     await endpoint.get();
     expect(captured.headers['x-tenant'], 'acme');
+  });
+
+  test('endpoint raw and stream calls keep the token', () async {
+    final requests = <http.Request>[];
+    final client = clientWith(
+      MockClient((request) async {
+        requests.add(request);
+        return http.Response('raw', 200);
+      }),
+      token: 'secret',
+    );
+    final endpoint = client.endpoint<Map<String, dynamic>>(
+      '/files',
+      auth: true,
+      headers: {'x-tenant': 'acme'},
+    );
+    final raw = await endpoint.sendRaw('PUT', body: 'payload');
+    expect(raw.body, 'raw');
+    final streamed = await endpoint.sendStream('GET');
+    expect(await streamed.body.transform(utf8.decoder).join(), 'raw');
+    expect(requests, hasLength(2));
+    for (final request in requests) {
+      expect(request.headers['authorization'], 'Bearer secret');
+      expect(request.headers['x-tenant'], 'acme');
+    }
   });
 
   test('endpoint get honours a cancelled token', () async {

@@ -550,6 +550,20 @@ void main() {
         );
       }
     });
+
+    test('caps the backoff and retry-after at maxDelay', () {
+      const capped = RetryPolicy(
+        baseDelay: Duration(milliseconds: 100),
+        maxDelay: Duration(milliseconds: 250),
+      );
+      expect(capped.delayFor(1, null).inMicroseconds,
+          inInclusiveRange(100000, 200000));
+      expect(capped.delayFor(2, null).inMicroseconds,
+          inInclusiveRange(200000, 250000));
+      expect(capped.delayFor(10, null), const Duration(milliseconds: 250));
+      expect(capped.delayFor(1, '7'), const Duration(milliseconds: 250));
+      expect(capped.delayFor(1, '0'), Duration.zero);
+    });
   });
 
   group('retries', () {

@@ -14,7 +14,8 @@ response-decoding and error-mapping code from your networking layer.
   failures
 - Auth tokens from a host-provided `TokenStore`
 - Single-flight token refresh on `401` or `403`, then one retry
-- `RetryPolicy` with exponential backoff, jitter and `Retry-After` support
+- `RetryPolicy` with exponential backoff, jitter, `Retry-After` support and an
+  optional `maxDelay` cap
 - Sync `onRequest`, `onResponse` and `onError` hooks for every exchange
 - Case-insensitive header merging with per-call overrides
 - Configurable base URL, timeout, auth scheme, token key and headers
@@ -113,7 +114,8 @@ with `query`. Don't put a query string in `path`. A per-call `timeout`
 overrides the default.
 
 `sendRaw` returns a `RestResponse` for every status and doesn't throw for
-non-success statuses:
+non-success statuses. Pass `auth: true` to send the stored token; raw calls do
+not run the refresh-on-`401` flow:
 
 ```dart
 final RestResponse response = await client.sendRaw(
@@ -159,6 +161,16 @@ await items.put({'name': 'nut'});
 await items.delete();
 ```
 
+The handle also exposes `sendRaw` and `sendStream`, so raw and streaming calls
+keep the same path, auth flag and extra headers:
+
+```dart
+final raw = await items.sendRaw('PUT', body: {'name': 'bolt'});
+final events = await client
+    .endpoint<Map<String, dynamic>>('events', auth: true)
+    .sendStream('GET');
+```
+
 ### Cancellation
 
 Pass one `CancelToken` to several calls and cancel them together:
@@ -182,6 +194,7 @@ final client = JsonRestClient(
   retryPolicy: const RetryPolicy(
     maxAttempts: 4,
     baseDelay: Duration(milliseconds: 300),
+    maxDelay: Duration(seconds: 5),
   ),
 );
 ```
@@ -194,7 +207,8 @@ retry `POST` and other methods. Timeouts are never retried.
 
 The delay grows exponentially with jitter. The first retry waits between
 `baseDelay` and `2 * baseDelay`. A `Retry-After` response header with a whole
-number of seconds overrides the computed delay. Call
+number of seconds overrides the computed delay. `maxDelay` caps every delay,
+including a `Retry-After` value; `null` leaves it uncapped. Call
 `RetryPolicy.delayFor(attempt, retryAfterHeader)` to compute the delay for one
 attempt.
 
